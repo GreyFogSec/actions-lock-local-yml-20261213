@@ -21,16 +21,37 @@ jobs:
           response="$(curl --fail-with-body --silent --show-error \
             -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${OIDC_AUDIENCE}")"
-          python3 -c '
-          import base64, json, sys
-          token = json.load(sys.stdin)["value"]
-          payload = token.split(".")[1]
-          payload += "=" * (-len(payload) % 4)
-          claims = json.loads(base64.urlsafe_b64decode(payload))
-          keep = [
+          node -e '
+          const crypto = require("node:crypto");
+          let input = "";
+          process.stdin.setEncoding("utf8");
+          process.stdin.on("data", chunk => input += chunk);
+          process.stdin.on("end", async () => {
+            const token = JSON.parse(input).value;
+            const [encodedHeader, encodedPayload, encodedSignature] = token.split(".");
+            const header = JSON.parse(Buffer.from(encodedHeader, "base64url"));
+            const claims = JSON.parse(Buffer.from(encodedPayload, "base64url"));
+            const configuration = await fetch("https://token.actions.githubusercontent.com/.well-known/openid-configuration").then(response => response.json());
+            const jwks = await fetch(configuration.jwks_uri).then(response => response.json());
+            const jwk = jwks.keys.find(candidate => candidate.kid === header.kid);
+            if (!jwk) throw new Error("OIDC signing key not found in GitHub JWKS");
+            const key = crypto.createPublicKey({key: jwk, format: "jwk"});
+            const verifier = crypto.createVerify("RSA-SHA256");
+            verifier.update(`${encodedHeader}.${encodedPayload}`);
+            verifier.end();
+            if (!verifier.verify(key, Buffer.from(encodedSignature, "base64url"))) {
+              throw new Error("GitHub OIDC signature verification failed");
+            }
+            const keep = [
               "iss", "aud", "sub", "repository", "repository_id",
               "repository_owner", "repository_owner_id", "actor", "actor_id",
               "run_id", "run_attempt", "workflow_ref", "workflow_sha",
-          ]
-          print("SIGNED_OIDC_CLAIMS=" + json.dumps({key: claims.get(key) for key in keep}, sort_keys=True))
+            ];
+            const retained = Object.fromEntries(keep.map(key => [key, claims[key] ?? null]));
+            console.log("OIDC_SIGNATURE_VERIFIED=true");
+            console.log("SIGNED_OIDC_CLAIMS=" + JSON.stringify(retained));
+          }).catch(error => {
+            console.error(error.message);
+            process.exitCode = 1;
+          });
           ' <<<"${response}"
