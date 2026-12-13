@@ -5,6 +5,7 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/ci.yml':
         - 'actions/checkout@v4'
+    '.github/workflows/oidc.yml': []
 dependencies:
     'actions/checkout@v4':
         ref: 'v4'
