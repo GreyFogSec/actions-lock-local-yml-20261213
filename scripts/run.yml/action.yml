@@ -4,8 +4,8 @@ description: Exercises step-level local-action classification.
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
       with:
-        persist-credentials: false
+        node-version: "24"
     - shell: bash
       run: echo local-yml-probe
