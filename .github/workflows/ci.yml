@@ -1,0 +1,14 @@
+name: lockfile-local-yml-probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./scripts/run.yml
+

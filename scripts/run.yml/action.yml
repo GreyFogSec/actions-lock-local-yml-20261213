@@ -1,0 +1,11 @@
+name: Local action directory with a YAML suffix
+description: Exercises step-level local-action classification.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - shell: bash
+      run: echo local-yml-probe
